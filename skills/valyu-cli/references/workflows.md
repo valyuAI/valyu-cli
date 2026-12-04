@@ -1,5 +1,7 @@
 # valyu workflows
 
+> **Deprecated.** The commands on this page run saved task templates. We deprecate the template API. A sunset date is not set. For new work, use the graph workflows API (see "Graph workflows (HTTP API)" at the end of this page).
+
 Reusable, versioned deep research templates. A workflow bundles a prompt template (with typed `{variables}`), a research strategy, a report format, deliverables, and a recommended mode. You fill in the variables and run it — the template expands into a normal `deepresearch` task with the same auth, billing, and lifecycle.
 
 Two scopes:
@@ -182,3 +184,46 @@ valyu workflows run ib-company-profile -P company="NVIDIA (NVDA)" -q | jq -r .de
 ```
 
 Errors return `{"error":{"message":"...","code":"..."}}` with exit code 1. Common codes: `validation_failed` (a required/typed param is wrong), `workflow_not_found`, `cannot_edit_valyu_workflow`, `changelog_required`, `workflow_quota_exceeded`.
+
+
+## Graph workflows (HTTP API)
+
+A graph workflow is a saved definition of many steps: research steps, verify steps, review checkpoints and output steps that build files. The CLI has no commands for it yet. Call the HTTP API. The routes are under `/v1/workflows`. Send the `x-api-key` header. Graph workflows are not on production before the release. Use stage for tests: `https://stage.api.valyu.ai/v1`.
+
+Prices are provisional and can change. A completed run costs its child tasks, plus a flat fee of USD 0.625, plus 1.5 times the internal cost of the verify and output steps. A cancelled run has no flat fee. A failed run has no workflow charge.
+
+| Task | Route |
+|---|---|
+| List definitions | `GET /v1/workflows?kind=graph` |
+| Read a definition | `GET /v1/workflows/{name}` (add `?version=n`, or `?owner_org=<id>`) |
+| Compile a definition | `POST /v1/workflows/validate` with `{ "definition": {...} }` |
+| Save a definition | `POST /v1/workflows` with `{ "definition": {...} }` |
+| List versions | `GET /v1/workflows/{name}/versions` |
+| Share a definition | `PUT /v1/workflows/{name}/sharing` with `{ "orgs": [...], "forkable": false }` |
+| Copy a definition | `POST /v1/workflows` with `{ "forked_from": { "owner_org", "name", "version" } }` |
+| Delete a definition | `DELETE /v1/workflows/{name}` |
+| Estimate a run | `POST /v1/workflows/runs/estimate` |
+| Start a run | `POST /v1/workflows/runs` |
+| List or read runs | `GET /v1/workflows/runs`, `GET /v1/workflows/runs/{run_id}` |
+| Cancel or retry | `POST /v1/workflows/runs/{run_id}/cancel`, `.../retry` |
+| Read a checkpoint | `GET /v1/workflows/runs/{run_id}/checkpoints/{id}` |
+| Approve a checkpoint | `POST /v1/workflows/runs/{run_id}/checkpoints/{id}/confirm` with `{ "revision": n }` |
+| Read step output | `GET /v1/workflows/runs/{run_id}/steps/{step}/report`, `.../data`, `.../items` |
+| Download a built file | `GET /v1/workflows/runs/{run_id}/outputs/{step}` |
+
+```bash
+# Estimate, then start a run (key from the environment)
+curl -s -X POST "$VALYU_API_BASE/workflows/runs/estimate" -H "x-api-key: $VALYU_API_KEY" \
+  -H "content-type: application/json" -d '{"workflow":"my-flow","inputs":{"brand":"Acme"}}'
+curl -s -X POST "$VALYU_API_BASE/workflows/runs" -H "x-api-key: $VALYU_API_KEY" \
+  -H "content-type: application/json" -d '{"workflow":"my-flow","inputs":{"brand":"Acme"},"tier":"standard"}'
+```
+
+Run body fields: `workflow` (name), `version`, `owner_org`, `inputs`, `modules`, `tier` (`fast`, `standard` or `heavy`), `name`, `webhook_url`, `allow_publish`, `allow_ultrasearch` and `mcp_credentials`. Send an `Idempotency-Key` header to make a repeat safe. A run answers 202 with a `run_id`. The run stops at each checkpoint until you approve it.
+
+A definition has `inputs`, `modules`, `steps` and `outputs`. `steps` is an object keyed by step id. A step `kind` is `research`, `verify`, `qa_gate`, `checkpoint`, `output` or `publish`. A step reads another step with a ref: `<step>.report`, `<step>.output_data`, `<step>.file` or `<step>.research_data`. A research step can set `for_each`, `output_schema`, `attach_inputs` and `settings`. `settings.custom_agent` runs the step on a custom agent. Errors have the shape `{ "error", "code", "fields", "details" }`.
+
+### What a CLI change needs later
+
+- Commands for the routes above, on the raw `fetch` helpers in `src/lib/client.ts` (the CLI does not use the JS SDK).
+- Mark the template commands as deprecated in their help text.
