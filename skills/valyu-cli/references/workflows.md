@@ -190,18 +190,21 @@ Errors return `{"error":{"message":"...","code":"..."}}` with exit code 1. Commo
 
 A graph workflow is a saved definition of many steps: research steps, verify steps, review checkpoints and output steps that build files. The CLI has no commands for it yet. Call the HTTP API. The routes are under `/v1/workflows`. Send the `x-api-key` header. Graph workflows are not on production before the release. Use stage for tests: `https://stage.api.valyu.ai/v1`.
 
-Prices are provisional and can change. A completed run costs its child tasks, plus a flat fee of USD 0.625, plus 1.5 times the internal cost of the verify and output steps. A cancelled run has no flat fee. A failed run has no workflow charge.
+Prices are provisional and can change. A completed run costs three things. They are its child tasks, a flat fee of USD 0.625, and 1.5 times the internal cost of the verify and output steps. A definition with exactly one step has no flat fee. A cancelled run has no flat fee. A failed run has no workflow charge. The estimate gives its range in credits (160 credits = USD 1).
 
 | Task | Route |
 |---|---|
-| List definitions | `GET /v1/workflows?kind=graph` |
-| Read a definition | `GET /v1/workflows/{name}` (add `?version=n`, or `?owner_org=<id>`) |
-| Compile a definition | `POST /v1/workflows/validate` with `{ "definition": {...} }` |
-| Save a definition | `POST /v1/workflows` with `{ "definition": {...} }` |
+| List definitions | `GET /v1/workflows?kind=graph`. Send `kind=graph` always: a list with no `kind` is the template list. |
+| Read a definition | `GET /v1/workflows/{name}` (add `?version=n`, or `?owner_org=<id>`; `?owner_org=valyu` for a shipped one) |
+| Compile a definition | `POST /v1/workflows/validate` with `{ "definition": {...} }`. It stores nothing. |
+| Save a definition | `POST /v1/workflows` with `{ "definition": {...} }`. Optional: `base_version`, `layout`. |
+| Change the layout | `PUT /v1/workflows/{name}/layout` with `{ "layout": { "R1": { "x": 0, "y": 0 } } }` |
 | List versions | `GET /v1/workflows/{name}/versions` |
+| List output programs | `GET /v1/workflows/programs` |
 | Share a definition | `PUT /v1/workflows/{name}/sharing` with `{ "orgs": [...], "forkable": false }` |
 | Copy a definition | `POST /v1/workflows` with `{ "forked_from": { "owner_org", "name", "version" } }` |
 | Delete a definition | `DELETE /v1/workflows/{name}` |
+| Sign a file upload | `POST /v1/workflows/uploads` with `{ "filename", "media_type", "size" }` |
 | Estimate a run | `POST /v1/workflows/runs/estimate` |
 | Start a run | `POST /v1/workflows/runs` |
 | List or read runs | `GET /v1/workflows/runs`, `GET /v1/workflows/runs/{run_id}` |
@@ -211,19 +214,35 @@ Prices are provisional and can change. A completed run costs its child tasks, pl
 | Read step output | `GET /v1/workflows/runs/{run_id}/steps/{step}/report`, `.../data`, `.../items` |
 | Download a built file | `GET /v1/workflows/runs/{run_id}/outputs/{step}` |
 
+### Definition
+
+A definition has `name`, `inputs`, `modules`, `steps` and `outputs`. `steps` is an object keyed by step id. A step `kind` is `research`, `verify`, `qa_gate`, `checkpoint`, `output` or `publish`. A step reads another step with a ref: `<step>.report`, `<step>.output_data`, `<step>.file` or `<step>.research_data`. A ref through a checkpoint or a verify step names the origin step: `C1.R1.report`. A research step can set `for_each`, `output_schema`, `attach_inputs` and `settings`. `settings.custom_agent` runs the step on a custom agent. An `output` step has `type` (`xlsx`, `csv`, `docx`, `pptx`, `html`, `json` or `md`) and `program` (`agent` or `fixed:<name>@<version>`). List the programs with `GET /v1/workflows/programs`.
+
+### Run
+
 ```bash
-# Estimate, then start a run (key from the environment)
-curl -s -X POST "$VALYU_API_BASE/workflows/runs/estimate" -H "x-api-key: $VALYU_API_KEY" \
-  -H "content-type: application/json" -d '{"workflow":"my-flow","inputs":{"brand":"Acme"}}'
-curl -s -X POST "$VALYU_API_BASE/workflows/runs" -H "x-api-key: $VALYU_API_KEY" \
-  -H "content-type: application/json" -d '{"workflow":"my-flow","inputs":{"brand":"Acme"},"tier":"standard"}'
+BASE="${VALYU_API_BASE:-https://stage.api.valyu.ai/v1}"
+H=(-H "x-api-key: $VALYU_API_KEY" -H "content-type: application/json")
+
+# 1. Compile. A definition that does not compile gives 200 with ok=false and an errors list.
+curl -s -X POST "$BASE/workflows/validate" "${H[@]}" -d @definition.json | jq '{ok, errors}'
+# 2. Save. A definition that does not compile gives 422 workflow_definition.invalid.
+curl -s -X POST "$BASE/workflows" "${H[@]}" -d @definition.json | jq '{name, version}'
+# 3. Estimate (free; inputs can be partial).
+curl -s -X POST "$BASE/workflows/runs/estimate" "${H[@]}" \
+  -d '{"workflow":"my-flow","inputs":{"brand":"Acme"}}' | jq '{estimate, consents_needed}'
+# 4. Start (202 with run_id). A repeat with the same Idempotency-Key gives the same run.
+curl -s -X POST "$BASE/workflows/runs" "${H[@]}" -H "Idempotency-Key: my-flow-acme-1" \
+  -d '{"workflow":"my-flow","inputs":{"brand":"Acme"},"tier":"standard"}' | jq -r .run_id
+# 5. Poll until status is awaiting_input, completed, failed or cancelled.
+curl -s "$BASE/workflows/runs/$RUN" "${H[@]}" | jq '{status, pending_checkpoints}'
+# 6. Read the checkpoint, then approve it with its revision.
+curl -s "$BASE/workflows/runs/$RUN/checkpoints/C1" "${H[@]}" | jq '{revision, reviewed}'
+curl -s -X POST "$BASE/workflows/runs/$RUN/checkpoints/C1/confirm" "${H[@]}" -d '{"revision":0}' | jq .status
 ```
 
-Run body fields: `workflow` (name), `version`, `owner_org`, `inputs`, `modules`, `tier` (`fast`, `standard` or `heavy`), `name`, `webhook_url`, `allow_publish`, `allow_ultrasearch` and `mcp_credentials`. Send an `Idempotency-Key` header to make a repeat safe. A run answers 202 with a `run_id`. The run stops at each checkpoint until you approve it.
+Run body fields: `workflow` (the name, or `<owner>/<name>`), `version`, `owner_org`, `inputs`, `modules`, `tier` (`fast`, `standard` or `heavy`, default `standard`), `name` (the label of the run), `webhook_url`, `allow_publish`, `allow_ultrasearch` and `mcp_credentials`. A run `status` is `queued`, `running`, `awaiting_input`, `completed`, `failed` or `cancelled`. The run is `awaiting_input` while a checkpoint waits for you. A completed run has `outputs`.
 
-A definition has `inputs`, `modules`, `steps` and `outputs`. `steps` is an object keyed by step id. A step `kind` is `research`, `verify`, `qa_gate`, `checkpoint`, `output` or `publish`. A step reads another step with a ref: `<step>.report`, `<step>.output_data`, `<step>.file` or `<step>.research_data`. A research step can set `for_each`, `output_schema`, `attach_inputs` and `settings`. `settings.custom_agent` runs the step on a custom agent. Errors have the shape `{ "error", "code", "fields", "details" }`.
+### Errors
 
-### What a CLI change needs later
-
-- Commands for the routes above, on the raw `fetch` helpers in `src/lib/client.ts` (the CLI does not use the JS SDK).
-- Mark the template commands as deprecated in their help text.
+Every refusal has the shape `{ "error", "code", "fields", "details" }`. `fields` lists the request fields that are wrong (`field`, `message`). A refused save has `code: "workflow_definition.invalid"` and `details.errors`, a list of issues. An issue has `severity`, `code`, `message`, and `step` and `path` where they apply, for example `{ "code": "ref_old_form", "step": "F1", "path": ["steps","F1","inputs","0"] }`. A save with an old `base_version` gives 409 `workflow_definition.version_conflict` and `details.latest_version`. A run that needs a consent you did not send gives 400 with the field `allow_publish` or `allow_ultrasearch`. The estimate lists the same consents in `consents_needed` and does not refuse.
