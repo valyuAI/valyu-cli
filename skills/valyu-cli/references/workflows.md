@@ -190,7 +190,7 @@ Errors return `{"error":{"message":"...","code":"..."}}` with exit code 1. Commo
 
 A graph workflow is a saved definition of many steps: research steps, verify steps, review checkpoints and output steps that build files. The CLI has no commands for it yet. Call the HTTP API. The routes are under `/v1/workflows`. Send the `x-api-key` header. Graph workflows are not on production before the release. Use stage for tests: `https://stage.api.valyu.ai/v1`.
 
-Prices are provisional and can change. Call the estimate endpoint for the cost before a run. The run cost view gives the actual cost. The estimate gives its range in credits (160 credits = USD 1, the platform display unit).
+Prices are provisional and can change. Call the estimate endpoint for the cost before a run. The run cost view gives the actual cost. The estimate gives credits (`min`, `max`) and USD (`usd.min`, `usd.max`). The cost view gives USD and credits. 160 credits = USD 1 (platform display unit).
 
 | Task | Route |
 |---|---|
