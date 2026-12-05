@@ -216,7 +216,7 @@ Prices are provisional and can change. Call the estimate endpoint for the cost b
 
 ### Definition
 
-A definition has `name`, `inputs`, `modules`, `steps` and `outputs`. `steps` is an object keyed by step id. A step `kind` is `research`, `verify`, `qa_gate`, `checkpoint`, `output` or `publish`. A step reads another step with a ref: `<step>.report`, `<step>.output_data`, `<step>.file` or `<step>.research_data`. A ref through a checkpoint or a verify step names the origin step: `C1.R1.report`. A research step can set `for_each`, `output_schema`, `attach_inputs` and `settings`. `settings.custom_agent` runs the step on a custom agent. An `output` step has `type` (`xlsx`, `csv`, `docx`, `pptx`, `html`, `json` or `md`) and `program` (`agent` or `fixed:<name>@<version>`). List the programs with `GET /v1/workflows/programs`.
+A definition has `name`, `inputs`, `modules`, `steps` and `outputs`. It can also hold `client_data`, a JSON object of your own, at most 16,384 bytes. The server keeps it and returns it as it is. `steps` is an object keyed by step id. A step `kind` is `research`, `verify`, `qa_gate`, `checkpoint`, `output` or `publish`. A step reads another step with a ref: `<step>.report`, `<step>.output_data`, `<step>.file` or `<step>.research_data`. A ref through a checkpoint or a verify step names the origin step: `C1.R1.report`. A research step can set `for_each`, `output_schema`, `attach_inputs` and `settings`. `settings.custom_agent` runs the step on a custom agent. An `output` step has `type` (`xlsx`, `csv`, `docx`, `pptx`, `html`, `json` or `md`) and `program` (`agent` or `fixed:<name>@<version>`). List the programs with `GET /v1/workflows/programs`.
 
 ### Run
 
