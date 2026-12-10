@@ -2,12 +2,12 @@
 
 > **Deprecated.** The commands on this page run saved task templates. We deprecate the template API. A sunset date is not set. For new work, use the graph workflows API (see "Graph workflows (HTTP API)" at the end of this page).
 
-Reusable, versioned deep research templates. A workflow bundles a prompt template (with typed `{variables}`), a research strategy, a report format, deliverables, and a recommended mode. You fill in the variables and run it — the template expands into a normal `deepresearch` task with the same auth, billing, and lifecycle.
+Reusable, versioned deep research templates. A workflow bundles a prompt template (with typed `{variables}`), a research strategy, a report format, deliverables, and a recommended mode. You fill in the variables and run it - the template expands into a normal `deepresearch` task with the same auth, billing, and lifecycle.
 
 Two scopes:
 
-- **Valyu (curated)** — read-only templates available to every org (`is_valyu: true`). 44+ across verticals: investment-banking, private-equity, hedge-funds, consulting, life-sciences, legal-regulatory, sales-intelligence, supply-chain.
-- **Org** — templates your organization creates and versions, private to your org.
+- **Valyu (curated)** - read-only templates available to every org (`is_valyu: true`). 44+ across verticals: investment-banking, private-equity, hedge-funds, consulting, life-sciences, legal-regulatory, sales-intelligence, supply-chain.
+- **Org** - templates your organization creates and versions, private to your org.
 
 A workflow is a *template*; running one creates a single deep research **task**. This is orthogonal to `batch` (which groups many tasks).
 
@@ -70,7 +70,7 @@ Required variables are marked with `*` in `valyu workflows get <slug>`. Omitting
 
 ## Running
 
-`run` overrides are optional — by default the template's own recommended mode and output formats apply.
+`run` overrides are optional - by default the template's own recommended mode and output formats apply.
 
 | Flag | Purpose |
 |------|---------|
@@ -172,7 +172,7 @@ Curated Valyu workflows are read-only: `update` / `delete` on them returns `cann
 ## Agent protocol
 
 ```bash
-# Discover, then run — JSON for scripting
+# Discover, then run - JSON for scripting
 valyu workflows list --scope valyu -q | jq -r '.workflows[] | "\(.slug)\t\(.title)"'
 valyu workflows get ib-company-profile -q | jq '.variables[] | {key, required, type}'
 
@@ -188,9 +188,9 @@ Errors return `{"error":{"message":"...","code":"..."}}` with exit code 1. Commo
 
 ## Graph workflows (HTTP API)
 
-A graph workflow is a saved definition of many steps: research steps, verify steps, review checkpoints and output steps that build files. The CLI has no commands for it yet. Call the HTTP API. The routes are under `/v1/workflows`. Send the `x-api-key` header. Graph workflows are not on production before the release. Use stage for tests: `https://stage.api.valyu.ai/v1`.
+A graph workflow is a saved definition of many steps: research steps, verify steps, review checkpoints and output steps that build files. The CLI has no commands for it yet. Call the HTTP API. The routes are under `/v1/workflows`. Send the `x-api-key` header. Graph workflows are not generally available yet.
 
-Prices are provisional and can change. Call the estimate endpoint for the cost before a run. The run cost view gives the actual cost. The estimate gives credits (`min`, `max`) and USD (`usd.min`, `usd.max`). The cost view gives USD and credits. 160 credits = USD 1 (platform display unit).
+Prices are provisional and can change. Call the estimate endpoint for the cost before a run. The run cost view gives the actual cost. The estimate gives credits (`min`, `max`) and USD (`usd.min`, `usd.max`). The cost view gives USD and credits. Quote costs in credits.
 
 | Task | Route |
 |---|---|
@@ -221,7 +221,7 @@ A definition has `name`, `inputs`, `modules`, `steps` and `outputs`. It can also
 ### Run
 
 ```bash
-BASE="${VALYU_API_BASE:-https://stage.api.valyu.ai/v1}"
+BASE="${VALYU_API_BASE:-https://api.valyu.ai/v1}"
 H=(-H "x-api-key: $VALYU_API_KEY" -H "content-type: application/json")
 
 # 1. Compile. A definition that does not compile gives 200 with ok=false and an errors list.

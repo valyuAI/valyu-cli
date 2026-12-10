@@ -1,5 +1,5 @@
-import { resolveApiKey, type ResolvedKey } from './config.js';
-import { outputError } from './output.js';
+import { type ResolvedKey, resolveApiKey } from './config.js';
+import { type ErrorDetail, outputError } from './output.js';
 import { VERSION } from './version.js';
 
 // Overridable for staging / testing via VALYU_API_BASE.
@@ -22,8 +22,7 @@ export function requireApiKey(globalOpts: GlobalOpts): ResolvedKey {
   if (!resolved) {
     outputError(
       {
-        message:
-          'No API key found. Run `valyu login` to authenticate, or set VALYU_API_KEY.',
+        message: 'No API key found. Run `valyu login` to authenticate, or set VALYU_API_KEY.',
         code: 'not_authenticated',
       },
       { json: globalOpts.json },
@@ -33,10 +32,7 @@ export function requireApiKey(globalOpts: GlobalOpts): ResolvedKey {
 }
 
 // Search type to API params mapping
-const SEARCH_TYPE_CONFIGS: Record<
-  string,
-  { search_type: string; included_sources?: string[] }
-> = {
+const SEARCH_TYPE_CONFIGS: Record<string, { search_type: string; included_sources?: string[] }> = {
   web: { search_type: 'web' },
   news: { search_type: 'news' },
   paper: {
@@ -93,29 +89,18 @@ const SEARCH_TYPE_CONFIGS: Record<
   },
 };
 
-export interface ValyuApiError {
-  message: string;
-  code?: string;
-  /** Seconds to wait before retrying. Present only on a 429. */
-  retryAfter?: number;
-  /** The caller's current plan name. Present only on a 429. */
-  plan?: string;
-  /** Which bucket was limited and its sustained rate. Present only on a 429. */
-  limit?: { endpoint?: string; requests_per_second?: number };
-  /** Self-serve upgrade link. Present on a 429 for payg/tier_1/tier_2. */
-  upgradeUrl?: string;
-  /** Sales contact link. Present on a 429 for tier_3/enterprise/custom plans. */
-  contactUrl?: string;
-  /** Possible matches for an ambiguous edit focus (422 `focus.ambiguous`). */
-  candidates?: unknown[];
-}
+/** A parsed API error; the same shape `outputError` renders. */
+export type ValyuApiError = ErrorDetail;
 
-// Codes like `edit.in_progress` or `focus.ambiguous` are stable API error codes
-// that callers branch on, so they replace the generic `http_<status>` code.
-// Other endpoints keep `http_<status>` as before.
+// Codes like `edit.in_progress`, `focus.ambiguous`, or RFC 9457 Monitor codes
+// (`monitor_exists`, `subscription_required`) are stable API error codes that
+// callers branch on, so they replace the generic `http_<status>` code.
 function apiCode(body: Record<string, unknown> | undefined): string | undefined {
   const code = body?.code;
-  return typeof code === 'string' && /^[a-z_]+\.[a-z_]+$/.test(code) ? code : undefined;
+  if (typeof code !== 'string') return undefined;
+  if (/^[a-z_]+\.[a-z_]+$/.test(code)) return code;
+  if (typeof body?.detail === 'string' && /^[a-z0-9_]+$/.test(code)) return code;
+  return undefined;
 }
 
 /**
@@ -124,9 +109,10 @@ function apiCode(body: Record<string, unknown> | undefined): string | undefined 
  * A 429 uses a different envelope to every other status:
  * `{"error":"rate_limited","message":"<human text>","retry_after":2,...}` -
  * here `error` is a machine code, not a display string, so `message` must
- * win. Every other status keeps the existing `error ?? message` precedence,
- * which is correct for the `{success:false,error:"<human text>"}` envelope
- * search/contents/deepresearch use.
+ * win. Every other status uses `detail ?? error ?? message`: an RFC 9457
+ * body (the Monitor API) carries its human text in `detail`, and the
+ * `{success:false,error:"<human text>"}` envelope search/contents/deepresearch
+ * use has no `detail`, so its precedence is unchanged.
  */
 async function parseErrorBody(res: Response): Promise<ValyuApiError> {
   let body: Record<string, unknown> | undefined;
@@ -164,12 +150,35 @@ async function parseErrorBody(res: Response): Promise<ValyuApiError> {
   }
 
   const errorMsg =
+    (typeof body?.detail === 'string' && body.detail) ||
     (typeof body?.error === 'string' && body.error) ||
     (typeof body?.message === 'string' && body.message) ||
     `HTTP ${res.status}: ${res.statusText}`;
   const error: ValyuApiError = { message: errorMsg, code: apiCode(body) ?? `http_${res.status}` };
   if (Array.isArray(body?.candidates)) error.candidates = body.candidates;
+  addProblemDetails(error, body);
   return error;
+}
+
+/**
+ * Copy the RFC 9457 extensions the Monitor API sends (`hint`, `retryable`,
+ * `recovery`, `field_errors`, `instance`) onto the error, so agents can act on
+ * them (`recovery.monitor_id`, `recovery.upgrade_url`, `recovery.not_members`).
+ * Envelopes without these fields are left unchanged.
+ */
+function addProblemDetails(error: ValyuApiError, body: Record<string, unknown> | undefined): void {
+  if (typeof body?.hint === 'string') error.hint = body.hint;
+  if (typeof body?.retryable === 'boolean') error.retryable = body.retryable;
+  if (typeof body?.instance === 'string') error.instance = body.instance;
+  if (Array.isArray(body?.field_errors)) {
+    error.fieldErrors = body.field_errors as Array<Record<string, unknown>>;
+  }
+  const recovery = body?.recovery;
+  if (recovery && typeof recovery === 'object' && !Array.isArray(recovery)) {
+    error.recovery = recovery as Record<string, unknown>;
+    const upgradeUrl = error.recovery.upgrade_url;
+    if (typeof upgradeUrl === 'string' && !error.upgradeUrl) error.upgradeUrl = upgradeUrl;
+  }
 }
 
 function buildSearchConfig(search: {
@@ -232,9 +241,7 @@ export class ValyuClient {
     }
   }
 
-  private async del<T>(
-    path: string,
-  ): Promise<{ data: T | null; error: ValyuApiError | null }> {
+  private async del<T>(path: string): Promise<{ data: T | null; error: ValyuApiError | null }> {
     try {
       const res = await fetch(`${VALYU_API_BASE}${path}`, {
         method: 'DELETE',
@@ -263,9 +270,7 @@ export class ValyuClient {
     extraHeaders?: Record<string, string>,
   ): Promise<{ data: T | null; error: ValyuApiError | null }> {
     // Strip undefined values
-    const body = Object.fromEntries(
-      Object.entries(payload).filter(([, v]) => v !== undefined),
-    );
+    const body = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined));
 
     try {
       const res = await fetch(`${VALYU_API_BASE}${path}`, {
@@ -341,8 +346,9 @@ export class ValyuClient {
     const search_type =
       params.searchTypeOverride ??
       (scopeIsImplicit && hasChosenSources ? undefined : preset.search_type);
-    const included_sources =
-      params.includedSources?.length ? params.includedSources : preset.included_sources;
+    const included_sources = params.includedSources?.length
+      ? params.includedSources
+      : preset.included_sources;
 
     const payload: Record<string, unknown> = {
       query: params.query,
@@ -450,13 +456,19 @@ export class ValyuClient {
       for (const line of lines) {
         if (!line.startsWith('data: ')) continue;
         const dataStr = line.slice(6).trim();
-        if (dataStr === '[DONE]') { yield { type: 'done' }; continue; }
+        if (dataStr === '[DONE]') {
+          yield { type: 'done' };
+          continue;
+        }
 
         try {
           const parsed = JSON.parse(dataStr) as Record<string, unknown>;
 
           if (Array.isArray(parsed.search_results) && !('success' in parsed)) {
-            yield { type: 'search_results', searchResults: parsed.search_results as AnswerSource[] };
+            yield {
+              type: 'search_results',
+              searchResults: parsed.search_results as AnswerSource[],
+            };
           } else if (parsed.choices) {
             const delta = (parsed.choices as Array<{ delta?: { content?: string } }>)[0]?.delta;
             if (delta?.content) yield { type: 'content', content: delta.content };
@@ -466,10 +478,14 @@ export class ValyuClient {
               type: 'metadata',
               cost: cost?.total_deduction_dollars,
               contents: parsed.contents as string | undefined,
-              warnings: Array.isArray(parsed.warnings) ? (parsed.warnings as ApiWarning[]) : undefined,
+              warnings: Array.isArray(parsed.warnings)
+                ? (parsed.warnings as ApiWarning[])
+                : undefined,
             };
           }
-        } catch { continue; }
+        } catch {
+          // Skip a malformed SSE data line.
+        }
       }
     }
   }
@@ -550,7 +566,8 @@ export class ValyuClient {
       search,
       urls: params.urls?.length ? params.urls : undefined,
       files: params.files?.length ? params.files : undefined,
-      metadata: params.metadata && Object.keys(params.metadata).length ? params.metadata : undefined,
+      metadata:
+        params.metadata && Object.keys(params.metadata).length ? params.metadata : undefined,
       tools: params.tools,
       mcp_servers: params.mcpServers?.length ? params.mcpServers : undefined,
       previous_reports: params.previousReports?.length ? params.previousReports : undefined,
@@ -890,10 +907,7 @@ export class ValyuClient {
   async listDatasources(
     category?: string,
   ): Promise<{ data: DatasourcesResult | null; error: ValyuApiError | null }> {
-    return this.get<DatasourcesResult>(
-      '/datasources',
-      category ? { category } : undefined,
-    );
+    return this.get<DatasourcesResult>('/datasources', category ? { category } : undefined);
   }
 
   async listDatasourceCategories(): Promise<{
@@ -901,6 +915,125 @@ export class ValyuClient {
     error: ValyuApiError | null;
   }> {
     return this.get<DatasourceCategoriesResult>('/datasources/categories');
+  }
+
+  // ─── Monitor API (/v1/monitor) ────────────────────────────────────────────
+
+  async createMonitor(
+    body: MonitorCreatePayload,
+  ): Promise<{ data: Monitor | null; error: ValyuApiError | null }> {
+    return this.request<Monitor>('/monitor', body as unknown as Record<string, unknown>);
+  }
+
+  async listMonitors(params?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<{ data: MonitorListResult | null; error: ValyuApiError | null }> {
+    const qs: Record<string, string> = {};
+    if (params?.limit !== undefined) qs.limit = String(params.limit);
+    if (params?.offset !== undefined) qs.offset = String(params.offset);
+    return this.get<MonitorListResult>('/monitor', Object.keys(qs).length ? qs : undefined);
+  }
+
+  async getMonitor(
+    monitorId: string,
+  ): Promise<{ data: Monitor | null; error: ValyuApiError | null }> {
+    return this.get<Monitor>(`/monitor/${encodeURIComponent(monitorId)}`);
+  }
+
+  async updateMonitor(
+    monitorId: string,
+    body: MonitorUpdatePayload,
+  ): Promise<{ data: Monitor | null; error: ValyuApiError | null }> {
+    return this.request<Monitor>(
+      `/monitor/${encodeURIComponent(monitorId)}`,
+      body as unknown as Record<string, unknown>,
+      'PATCH',
+    );
+  }
+
+  async deleteMonitor(
+    monitorId: string,
+  ): Promise<{ data: MonitorDeleteResult | null; error: ValyuApiError | null }> {
+    return this.del<MonitorDeleteResult>(`/monitor/${encodeURIComponent(monitorId)}`);
+  }
+
+  async testMonitorWebhook(
+    monitorId: string,
+  ): Promise<{ data: MonitorWebhookTestResult | null; error: ValyuApiError | null }> {
+    return this.request<MonitorWebhookTestResult>(
+      `/monitor/${encodeURIComponent(monitorId)}/webhook/test`,
+      {},
+    );
+  }
+
+  async rotateMonitorWebhookSecret(
+    monitorId: string,
+  ): Promise<{ data: Monitor | null; error: ValyuApiError | null }> {
+    return this.request<Monitor>(`/monitor/${encodeURIComponent(monitorId)}/webhook/rotate`, {});
+  }
+
+  async listMonitorAlerts(params?: {
+    monitorId?: string;
+    status?: string;
+    since?: string;
+    until?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<{ data: MonitorAlertsListResult | null; error: ValyuApiError | null }> {
+    const qs: Record<string, string> = {};
+    if (params?.monitorId) qs.monitor_id = params.monitorId;
+    if (params?.status) qs.status = params.status;
+    if (params?.since) qs.since = params.since;
+    if (params?.until) qs.until = params.until;
+    if (params?.limit !== undefined) qs.limit = String(params.limit);
+    if (params?.offset !== undefined) qs.offset = String(params.offset);
+    return this.get<MonitorAlertsListResult>(
+      '/monitor/alerts',
+      Object.keys(qs).length ? qs : undefined,
+    );
+  }
+
+  async getMonitorAlert(
+    alertId: string,
+  ): Promise<{ data: MonitorAlert | null; error: ValyuApiError | null }> {
+    return this.get<MonitorAlert>(`/monitor/alerts/${encodeURIComponent(alertId)}`);
+  }
+
+  async submitMonitorFeedback(
+    alertId: string,
+    body: { is_match: boolean; feedback?: string | null },
+  ): Promise<{ data: MonitorFeedback | null; error: ValyuApiError | null }> {
+    return this.request<MonitorFeedback>(
+      `/monitor/alerts/${encodeURIComponent(alertId)}/feedback`,
+      body,
+    );
+  }
+
+  async getMonitorFeedback(
+    alertId: string,
+  ): Promise<{ data: { feedback: MonitorFeedback | null } | null; error: ValyuApiError | null }> {
+    return this.get<{ feedback: MonitorFeedback | null }>(
+      `/monitor/alerts/${encodeURIComponent(alertId)}/feedback`,
+    );
+  }
+
+  async deleteMonitorFeedback(
+    alertId: string,
+  ): Promise<{ data: MonitorFeedbackDeleteResult | null; error: ValyuApiError | null }> {
+    return this.del<MonitorFeedbackDeleteResult>(
+      `/monitor/alerts/${encodeURIComponent(alertId)}/feedback`,
+    );
+  }
+
+  async listMonitorFeedback(
+    monitorId: string,
+    limit?: number,
+  ): Promise<{ data: MonitorFeedbackListResult | null; error: ValyuApiError | null }> {
+    return this.get<MonitorFeedbackListResult>(
+      `/monitor/${encodeURIComponent(monitorId)}/feedback`,
+      limit !== undefined ? { limit: String(limit) } : undefined,
+    );
   }
 }
 
@@ -920,7 +1053,9 @@ export type AnswerChunk =
 // Response types
 
 /** Something the API skipped or adjusted. Older responses send plain strings. */
-export type ApiWarning = string | { type: string; message: string; detail?: Record<string, unknown> };
+export type ApiWarning =
+  | string
+  | { type: string; message: string; detail?: Record<string, unknown> };
 
 export interface SearchResultItem {
   title: string;
@@ -1039,7 +1174,9 @@ export interface ResearchStatus {
 
 // ─── DeepResearch report editing ──────────────────────────────────────────────
 
-export type ResearchEditTarget = { kind: 'report' } | { kind: 'deliverable'; deliverable_id: string };
+export type ResearchEditTarget =
+  | { kind: 'report' }
+  | { kind: 'deliverable'; deliverable_id: string };
 
 export interface ResearchEditFocus {
   start_char?: number;
@@ -1183,7 +1320,9 @@ export interface ResearchListItem {
 }
 
 // List response can be a direct array or wrapped in {data: [...]}
-export type ResearchListResult = ResearchListItem[] | { success: boolean; data: ResearchListItem[] };
+export type ResearchListResult =
+  | ResearchListItem[]
+  | { success: boolean; data: ResearchListItem[] };
 
 export interface Datasource {
   id: string;
@@ -1309,4 +1448,203 @@ export interface WorkflowPreviewResult {
     tools: WorkflowTools;
   };
   estimated_credits: number | null;
+}
+
+// ─── Monitor API types (academic sources + general fields) ─────────────────
+
+/**
+ * A digest batches matches and delivers them once per run. `null` delivers
+ * each match as it happens. `{}` on create is a daily digest at 09:00 UTC.
+ */
+export interface MonitorDigestPayload {
+  every?: 'day' | 'week' | 'month';
+  /** `HH:00`, 24-hour. */
+  at?: string;
+  /** IANA timezone name. */
+  timezone?: string;
+  /** Week: 1 (Mon) to 7 (Sun). Month: 1 to 28. Null or absent for `day`. */
+  days?: number[] | null;
+}
+
+/** Any object turns DeepResearch on (`{}` uses the defaults); `null` turns it off. */
+export interface MonitorDeepResearchPayload {
+  mode?: 'instant' | 'fast' | 'standard' | 'heavy' | 'max';
+  query?: string | null;
+  settings?: Record<string, unknown>;
+}
+
+export interface MonitorExtract {
+  schema: Record<string, unknown>;
+}
+
+export interface MonitorCreatePayload {
+  query: string;
+  name?: string | null;
+  sources?: string[] | null;
+  active?: boolean;
+  webhook_url?: string | null;
+  pause_at?: string | null;
+  email_alerts?: boolean;
+  email_recipients?: string[] | null;
+  digest?: MonitorDigestPayload | null;
+  deep_research?: MonitorDeepResearchPayload | null;
+  extract?: MonitorExtract | null;
+}
+
+export interface MonitorUpdatePayload {
+  query?: string;
+  name?: string | null;
+  sources?: string[] | null;
+  active?: boolean;
+  webhook_url?: string | null;
+  pause_at?: string | null;
+  email_alerts?: boolean;
+  email_recipients?: string[] | null;
+  digest?: MonitorDigestPayload | null;
+  deep_research?: MonitorDeepResearchPayload | null;
+  extract?: MonitorExtract | null;
+}
+
+export interface MonitorDigest {
+  every: 'day' | 'week' | 'month';
+  at: string;
+  timezone: string;
+  days: number[] | null;
+  /** UTC ISO 8601 time of the next run, null while paused. */
+  next_run_at: string | null;
+}
+
+export interface MonitorDeepResearch {
+  mode: string;
+  query: string | null;
+  settings: Record<string, unknown>;
+}
+
+/** Known values, kept open so a reason the API adds later still parses. */
+export type MonitorPausedReason =
+  | 'spend_cap_reached'
+  | 'insufficient_credits'
+  | 'subscription_required'
+  | (string & {});
+
+export interface Monitor {
+  id: string;
+  name: string | null;
+  query: string;
+  sources?: string[] | null;
+  active: boolean;
+  /**
+   * Why the system paused the monitor: `spend_cap_reached` (the creating key's
+   * spend cap), `insufficient_credits` (the organisation's balance) or, from
+   * 1 January 2027, `subscription_required` (no subscription plan). Other
+   * values may be added. Null while active and when you paused it yourself.
+   */
+  paused_reason?: MonitorPausedReason | null;
+  webhook_url: string | null;
+  pause_at?: string | null;
+  email_alerts?: boolean;
+  email_recipients?: string[] | null;
+  /** Null: each match is delivered as it happens. */
+  digest: MonitorDigest | null;
+  /** Null: no research. */
+  deep_research: MonitorDeepResearch | null;
+  extract?: MonitorExtract | null;
+  /** Charged per UTC day while active; JSON output is charged on top, per match. */
+  pricing?: { daily_credits: number };
+  webhook_secret?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MonitorListResult {
+  monitors: Monitor[];
+  has_more: boolean;
+}
+
+export interface MonitorDeleteResult {
+  id: string;
+  deleted: boolean;
+}
+
+export interface MonitorWebhookTestResult {
+  delivered: boolean;
+  status_code: number | null;
+  error: string | null;
+}
+
+export interface MonitorAlertItem {
+  title: string | null;
+  url: string | null;
+  authors: string[];
+  published_at: string | null;
+  doi: string | null;
+  source: string | null;
+  categories: string[];
+  journal: string | null;
+}
+
+export interface MonitorFeedback {
+  alert_id: string;
+  item_title: string | null;
+  is_match: boolean;
+  feedback: string;
+  created_at: string;
+}
+
+export interface MonitorClinicalTrial {
+  nct_id: string | null;
+  is_new: boolean | null;
+  overall_status: string | null;
+  phases: string[];
+  study_type: string | null;
+  enrollment: number | null;
+  sponsor: string | null;
+  first_post_date: string | null;
+  primary_completion_date: string | null;
+  completion_date: string | null;
+  results_first_post_date: string | null;
+  has_results: boolean | null;
+  changes: { field: string; from: unknown; to: unknown }[] | null;
+}
+
+export interface MonitorPatent {
+  patent_uid: string | null;
+  patent_number: string | null;
+  kind_code: string | null;
+  assignee: string | null;
+  filing_date: string | null;
+  ipc: string | null;
+}
+
+export interface MonitorAlert {
+  id: string;
+  monitor_id: string | null;
+  monitor_name: string | null;
+  query: string;
+  clinical_trial?: MonitorClinicalTrial;
+  patent?: MonitorPatent;
+  item: MonitorAlertItem;
+  score: number | null;
+  status: string;
+  status_reason: string | null;
+  deepresearch_id: string | null;
+  extracted?: unknown;
+  matched_at: string;
+  started_at: string | null;
+  feedback?: MonitorFeedback | null;
+}
+
+export interface MonitorAlertsListResult {
+  alerts: MonitorAlert[];
+  has_more: boolean;
+}
+
+export interface MonitorFeedbackListResult {
+  feedback: MonitorFeedback[];
+  has_more: boolean;
+}
+
+export interface MonitorFeedbackDeleteResult {
+  alert_id: string;
+  deleted: boolean;
 }

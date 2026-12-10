@@ -40,7 +40,7 @@ export const logoutCommand = new Command('logout')
     // By default logout only forgets local credentials (like gh/aws/docker).
     // With --revoke, also kill the key minted by `valyu login` server-side for
     // the target profile (or the active one). Never blocks logout on a network
-    // error, but the revoke OUTCOME is always surfaced (not swallowed) — this is
+    // error, but the revoke OUTCOME is always surfaced (not swallowed) - this is
     // the command used to kill a leaked key, so a silent failure is dangerous.
     // revoke_status: 'revoked' | 'failed' | 'skipped' | 'not_requested'.
     let revoked: string | null = null;
@@ -51,7 +51,7 @@ export const logoutCommand = new Command('logout')
       const keyId = getValyuKeyId(target);
       const resolved = resolveApiKey(globalOpts.apiKey, target);
       if (!keyId || !resolved) {
-        // No device-minted key id stored (e.g. a `--key` login) — nothing to
+        // No device-minted key id stored (e.g. a `--key` login) - nothing to
         // revoke server-side. Report it rather than implying success.
         revokeStatus = 'skipped';
         revokeError = !keyId
@@ -68,7 +68,7 @@ export const logoutCommand = new Command('logout')
             revokeError = `server did not confirm revocation (status: ${data?.status ?? 'unknown'})`;
           }
         } catch (err) {
-          // Do NOT block logout, but surface the failure — the key may still be live.
+          // Do NOT block logout, but surface the failure - the key may still be live.
           revokeStatus = 'failed';
           revokeError = err instanceof Error ? err.message : String(err);
         }
@@ -105,14 +105,14 @@ export const logoutCommand = new Command('logout')
           ? `  Removed profile '${profile}'${suffix}`
           : `  Logged out. All credentials removed.${suffix}`,
       );
-      // Surface a non-success revoke outcome explicitly — never let --revoke
+      // Surface a non-success revoke outcome explicitly - never let --revoke
       // imply the key is dead when it might still be live.
       if (opts.revoke && revokeStatus === 'failed') {
         console.error(
           `  WARNING: server-side key revocation FAILED${revokeError ? ` (${revokeError})` : ''}.`,
         );
         console.error(
-          '  The key may still be active — revoke it manually with `valyu keys revoke`.',
+          '  The key may still be active - revoke it manually with `valyu keys revoke`.',
         );
       } else if (opts.revoke && revokeStatus === 'skipped') {
         console.error(

@@ -122,6 +122,6 @@ valyu search paper "quantum error correction" --response-length medium
 - Non-TTY auto-emits JSON; use `-q` in pipelines to force it and suppress spinners.
 - `relevance_score` is 0-1; filter at `>0.7` for high precision, `>0.5` (default) for recall.
 - `sec` is for filings; `finance` is for prices + fundamentals. Don't mix them for a single lookup.
-- `bio` is a superset of `paper` for life sciences — it adds clinical trials and FDA drug labels.
-- `--fast-mode` skips reranking entirely — results are noticeably worse. Only use for tight latency budgets.
+- `bio` is a superset of `paper` for life sciences - it adds clinical trials and FDA drug labels.
+- `--fast-mode` skips reranking entirely - results are noticeably worse. Only use for tight latency budgets.
 - `--url-only` is useful when you want to pipe URLs into `valyu contents` for selective extraction.

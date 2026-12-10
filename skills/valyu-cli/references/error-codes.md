@@ -17,6 +17,20 @@ All errors are returned as JSON with `error.message` and `error.code`:
 | `http_401` | Unauthorized | API key invalid or expired |
 | `http_403` | Forbidden | Insufficient permissions for this operation |
 
+Errors from the Monitor API are RFC 9457 problem details and also carry `hint`, `retryable`, `recovery`, `field_errors` and `instance` (the request's transaction id) when the API sends them. `recovery` holds the value to act on, such as `monitor_id`, `upgrade_url` or `not_members`.
+
+## Monitor Errors
+
+See [monitor.md](monitor.md#errors) for the full table. The ones agents hit most:
+
+| Code | Cause | Fix |
+|------|-------|-----|
+| `spend_cap_reached` (402) | `create` / `resume`: the key's spend cap cannot pay today's monitor charge | Raise the key's cap on the platform API keys page, or use a key with room left |
+| `insufficient_credits` (402) | `create` / `resume`: the organisation's balance cannot pay today's monitor charge | `valyu account topup <usd>`, then retry |
+| `subscription_required` (403) | From 1 January 2027: any monitor command without a subscription plan | Choose a plan at `recovery.upgrade_url`, then retry |
+| `monitor_exists` | Same query and settings already monitored | Update `recovery.monitor_id` instead |
+| `email_recipient_not_member` | An `--email-recipients` address is not an org member | Invite or remove `recovery.not_members` |
+
 ## Search Errors
 
 | Code | Cause | Fix |
