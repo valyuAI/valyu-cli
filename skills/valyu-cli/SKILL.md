@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: valyu
-  version: "1.5.0"
+  version: "1.5.1"
   homepage: https://valyu.ai
   source: https://github.com/valyuAI/valyu-cli
 inputs:

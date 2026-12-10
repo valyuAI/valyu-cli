@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.1
+
+### Changed
+
+- Monitors work with every API key, including a `--cap` key: `valyu monitor create`, `--deep-research` and `--extract-schema` no longer need a key without a spend cap. A monitor's spend counts against the cap of the key that created it, so a capped key is the recommended way to bound what a monitor can spend.
+- `create` and `resume` can return `402 spend_cap_reached` (raise the key's cap) or `402 insufficient_credits` (`valyu account topup <usd>`); the CLI adds the fix to the hint. `monitor get` / `list` print `Paused: spend cap reached` or `Paused: insufficient credits` when the system paused a monitor for credit.
+- The agent skill and README document capped keys, the two `402` codes, `paused_reason` and the `monitor.paused` webhook event (`{type, monitor_id, paused_reason, paused_at}`).
+
 ## 1.5.0
 
 ### Added
