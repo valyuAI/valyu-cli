@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: valyu
-  version: "1.5.0"
+  version: "1.5.1"
   homepage: https://valyu.ai
   source: https://github.com/valyuAI/valyu-cli
 inputs:
@@ -121,11 +121,15 @@ The secret is shown exactly once. Requested scopes/cap can never exceed
 the calling key's own (server-enforced). Full details: [references/account.md](references/account.md).
 
 Monitor is available on every plan until 1 January 2027, billed in credits; from then it needs a subscription plan.
-**Capped keys cannot create monitors.** `valyu monitor create`, `--deep-research`,
-`--extract-schema` and resuming a monitor with research or JSON output on need an
-API key **without** a spend cap (a capped one gets `403 monitoring_restricted`).
-Create monitors with your login key; a `--cap` sub-agent key can still list, read
-and pause them. If a retried `create` returns `409 monitor_exists`, the
+**Capped keys work for monitors, and are the recommended way to bound their spend.**
+Any key can create a monitor, turn `--deep-research` on and set `--extract-schema`.
+A monitor's spend (daily source charges, JSON output, research) counts against the
+cap of the key that created it. When that cap or the organisation's balance cannot
+pay, the monitor pauses itself with `paused_reason` (`spend_cap_reached` or
+`insufficient_credits`) and its webhook gets one `monitor.paused` event; `create`
+and `resume` return `402` with the same codes. Fix it by raising the key's cap on
+the platform API keys page or with `valyu account topup <usd>`, then
+`valyu monitor resume <id>`. If a retried `create` returns `409 monitor_exists`, the
 first call succeeded and its webhook secret was lost with that response: run
 `valyu monitor webhook rotate <recovery.monitor_id>` for a new one. See
 [references/monitor.md](references/monitor.md).
@@ -254,7 +258,7 @@ valyu deepresearch create \
 | Repeatable research from a saved template (e.g. company profile, IC memo) | `valyu workflows run <slug> --param key=value` |
 | Discover available research templates | `valyu workflows list` |
 | Many parallel deepresearch tasks with shared config | `valyu batch create ...` |
-| Watch new papers / trials / patents for a topic and get alerted | `valyu monitor create "..." --sources arxiv,pubmed` (key without a spend cap) |
+| Watch new papers / trials / patents for a topic and get alerted | `valyu monitor create "..." --sources arxiv,pubmed` (a `--cap` key bounds its spend) |
 | Discover available proprietary data sources | `valyu sources list` |
 | Provision a budget-capped key for a sub-agent | `valyu account keys create --name agent --cap 5` |
 | Check credit balance / add credits | `valyu account balance` / `valyu account topup 25` |
@@ -298,7 +302,7 @@ valyu deepresearch create \
 | 8 | Watching by ID that's already completed | `watch` returns instantly with the final result |
 | 9 | Re-running a whole task to fix one figure or section | `valyu deepresearch edit <id> "..."` changes only that part and keeps a restorable version history |
 | 10 | `valyu monitor create` without `--sources` | It watches, and bills daily for, every offered source. Pin `--sources`. Research stays off unless you pass `--deep-research`, which starts a paid task per match (or per run with `--digest`) |
-| 11 | Creating a monitor with a `--cap` key | Returns `403 monitoring_restricted`; use your login key or another key without a spend cap |
+| 11 | Treating a paused monitor as paused by you | Check `paused_reason`: `spend_cap_reached` means raise the creating key's cap, `insufficient_credits` means `valyu account topup`; then `valyu monitor resume <id>` |
 
 ## When to load each reference
 
