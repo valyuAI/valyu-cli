@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { monitorCommand } from '../commands/monitor/index.js';
 import { ValyuClient } from '../lib/client.js';
@@ -404,7 +405,7 @@ describe('valyu monitor get shows delivery and research in words', () => {
     mockFetch.mockResolvedValue(makeResponse({ ...SAMPLE_MONITOR, ...monitor }));
     stdout = [];
     await monitorCommand.parseAsync(['get', MONITOR_ID], { from: 'user' });
-    return stdout.join('\n');
+    return stripVTControlCharacters(stdout.join('\n'));
   }
 
   beforeEach(() => {
@@ -466,7 +467,7 @@ describe('valyu monitor shows why a monitor is paused and how to pay for a refus
     mockFetch.mockResolvedValue(makeResponse(body, status));
     out = [];
     await monitorCommand.parseAsync(args, { from: 'user' });
-    return out.join('\n');
+    return stripVTControlCharacters(out.join('\n'));
   }
 
   beforeEach(() => {
