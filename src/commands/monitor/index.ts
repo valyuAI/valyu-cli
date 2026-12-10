@@ -332,7 +332,7 @@ function formatFeedback(f: MonitorFeedback): string {
 
 const createCmd = new Command('create')
   .description(
-    "Create a standing monitor. Delivers each match as it happens, alert-only, by default; --digest batches matches on a schedule and --deep-research runs paid DeepResearch. Without --sources it watches (and bills daily for) every offered source. Requires an API key without a spend cap",
+    'Create a standing monitor. Delivers each match as it happens, alert-only, by default; --digest batches matches on a schedule and --deep-research runs paid DeepResearch. Without --sources it watches (and bills daily for) every offered source. Requires an API key without a spend cap',
   )
   .argument('<query>', 'Standing query describing what to watch for (1-2,000 chars)')
   .option('--name <name>', 'Optional human-readable label (1-120 chars)')
@@ -499,7 +499,10 @@ const updateCmd = new Command('update')
   .option('--digest-timezone <iana>', 'IANA timezone for the digest (turns a digest on)')
   .option('--digest-days <days>', 'Comma-separated digest days: 1-7 weekly, 1-28 monthly')
   .option('--no-digest', 'Turn the digest off: deliver each match as it happens')
-  .option('--deep-research', 'Turn paid DeepResearch on, or change its options (requires an API key without a spend cap)')
+  .option(
+    '--deep-research',
+    'Turn paid DeepResearch on, or change its options (requires an API key without a spend cap)',
+  )
   .option('--no-deep-research', 'Turn DeepResearch off (alerts, emails and webhooks only)')
   .option('--mode <mode>', `DeepResearch mode: ${DR_MODES.join(', ')} (needs --deep-research)`)
   .option('--research-query <text>', 'Custom DeepResearch brief (needs --deep-research)')
@@ -580,9 +583,7 @@ const pauseCmd = new Command('pause')
   });
 
 const resumeCmd = new Command('resume')
-  .description(
-    'Resume a paused monitor',
-  )
+  .description('Resume a paused monitor')
   .argument('<id>', 'Monitor UUID')
   .action(async (id, _opts, cmd) => {
     const globalOpts = cmd.optsWithGlobals() as GlobalOpts;
