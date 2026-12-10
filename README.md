@@ -92,7 +92,7 @@ valyu deepresearch create "What is the current state of nuclear fusion commercia
 
 ### `valyu contents`
 
-Extract clean content from any URL — articles, PDFs, financial reports.
+Extract clean content from any URL - articles, PDFs, financial reports.
 
 ```bash
 valyu contents https://example.com/report
@@ -102,7 +102,7 @@ valyu contents https://arxiv.org/abs/2501.00001 --summary "extract methodology a
 
 ### `valyu deepresearch`
 
-Async deep research — produces a full report, like a junior analyst.
+Async deep research - produces a full report, like a junior analyst.
 
 ```bash
 # Start a research task
@@ -196,6 +196,52 @@ valyu sources --category markets       # financial data only
 valyu sources --category research      # academic sources
 ```
 
+### `valyu monitor`
+
+Standing queries over newly processed papers, preprints, clinical trials and patents. Each match becomes an alert, with optional email, a signed webhook, structured JSON output or, if you turn it on, a DeepResearch task.
+
+```bash
+# Each match as it happens, no DeepResearch, unless you ask for it
+valyu monitor create "in vivo CRISPR base editing" --sources arxiv,pubmed \
+  --webhook-url https://example.com/hooks/valyu
+
+# Free daily digest: one email per run with that day's matches, no DeepResearch
+valyu monitor create "solid-state battery electrolytes" --sources arxiv,chemrxiv \
+  --digest day --digest-at 09:00 --digest-timezone Europe/London --email-alerts
+
+# Weekly digest on Mondays and Thursdays
+valyu monitor update <id> --digest week --digest-days 1,4
+
+# Opt in to paid DeepResearch: one report per digest run (or per match without a digest)
+valyu monitor update <id> --deep-research --mode fast
+
+# Back to each match as it happens, research off
+valyu monitor update <id> --no-digest --no-deep-research
+
+# Structured JSON per match (2 credits each), read from each alert's `extracted`
+valyu monitor create "Phase 3 trials of GLP-1 drugs" --sources clinicaltrials \
+  --extract-schema '{"type":"object","properties":{"sponsor":{"type":"string"},"enrollment":{"type":"integer","nullable":true}}}'
+
+# Read matches and tell the matcher which were wrong
+valyu monitor alerts list --monitor-id <id> --since 2026-12-01T00:00:00Z
+valyu monitor feedback submit <alert-id> --no-match --feedback "Review article"
+
+# Manage
+valyu monitor list
+valyu monitor pause <id>            # stops matching and daily billing
+valyu monitor webhook test <id>     # send one signed monitor.test event
+valyu monitor webhook rotate <id>   # new secret, old one stops working at once
+```
+
+- Monitor is available on every plan until 1 January 2027, billed in credits; from then it needs a subscription plan. From 1 January 2027 a pay-as-you-go organisation's monitors pause (`Paused: needs a subscription plan`), and every `monitor` command, `create` and `resume` included, returns `403 subscription_required` with the upgrade link in `recovery.upgrade_url`.
+- Creating a monitor, or turning research or JSON output on, needs an API key **without** a spend cap (a `--cap` key gets `403 monitoring_restricted`). Create monitors with your login key.
+- An active monitor is billed daily for each source it watches. Leaving out `--sources` (or `--clear-sources`) watches every offered source.
+- Two independent choices, each off by default: `--digest day|week|month` (with `--digest-at HH:00`, `--digest-timezone <iana>`, `--digest-days 1,4`) batches matches into one delivery per run instead of each as it happens, and `--deep-research` (with `--mode`, `--research-query`, `--research-settings`) runs paid DeepResearch: one task per match, or one per digest run. Research options without `--deep-research` are rejected, so they never start paid research by accident. `update --no-digest` and `update --no-deep-research` turn each off.
+- `--extract-schema '<json schema>'` reads each match into that schema (2 credits per match), so it does not combine with `--digest` or `--deep-research`. `update --clear-extract` turns it off.
+- Webhooks are signed with [Standard Webhooks](https://www.standardwebhooks.com) headers. The secret appears only in the response that creates it (create, a webhook URL change, or rotate). Verification code: [skills/valyu-cli/references/monitor.md](skills/valyu-cli/references/monitor.md#verifying-webhooks).
+- Errors keep the API's `hint`, `recovery` (for example `monitor_id` on `409 monitor_exists`) and `instance` (request id) in both terminal and `--json` output.
+- If a retried `create` returns `409 monitor_exists`, the first call succeeded and its webhook secret was lost with that response: run `valyu monitor webhook rotate <recovery.monitor_id>` for a new one.
+
 ### Other commands
 
 ```bash
@@ -284,8 +330,8 @@ See all: `valyu sources`
 
 ## Links
 
-- [Platform](https://platform.valyu.ai) — manage keys, usage, billing
-- [Docs](https://docs.valyu.ai) — API reference
+- [Platform](https://platform.valyu.ai) - manage keys, usage, billing
+- [Docs](https://docs.valyu.ai) - API reference
 - [npm](https://www.npmjs.com/package/@valyu/cli)
 
 ---

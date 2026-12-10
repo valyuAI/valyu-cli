@@ -12,7 +12,7 @@ description: >
 license: MIT
 metadata:
   author: valyu
-  version: "1.4.2"
+  version: "1.5.0"
   homepage: https://valyu.ai
   source: https://github.com/valyuAI/valyu-cli
 inputs:
@@ -28,6 +28,7 @@ references:
   - references/contents.md
   - references/deepresearch.md
   - references/workflows.md
+  - references/monitor.md
   - references/auth.md
   - references/account.md
   - references/error-codes.md
@@ -35,7 +36,7 @@ references:
 
 # Valyu CLI
 
-Terminal access to grounded, cited answers for knowledge work — DD briefs, earnings analyses, drug candidate shortlists, clinical trial trackers, ICP account lists, patent landscapes, and competitive research. Runs synchronously for quick lookups (`search`, `contents`) and asynchronously for deeper workflows (`deepresearch`).
+Terminal access to grounded, cited answers for knowledge work - DD briefs, earnings analyses, drug candidate shortlists, clinical trial trackers, ICP account lists, patent landscapes, and competitive research. Runs synchronously for quick lookups (`search`, `contents`) and asynchronously for deeper workflows (`deepresearch`).
 
 ## Command tree
 
@@ -56,6 +57,11 @@ valyu
 │   ├── run <slug> [--param k=v]        # run template -> starts a deepresearch task
 │   ├── create / update / delete        # manage your org's templates (file-based)
 ├── batch                               # parallel deepresearch jobs with shared config
+├── monitor                             # standing queries: alerts, webhooks, optional digest and DeepResearch
+│   ├── create <query> / list / get / update / pause / resume / delete
+│   ├── webhook test / rotate
+│   ├── alerts list / get
+│   ├── feedback submit / get / delete / list
 ├── sources                             # list available proprietary data sources
 ├── account                             # self-service: keys, balance, top-ups, datasets
 │   ├── whoami                          # org, tier, calling key + budget
@@ -85,7 +91,8 @@ valyu deepresearch update "$ID" "Also cover regulatory risk"   # mid-flight stee
 valyu deepresearch edit "$ID" "Cut the summary to 3 bullets" -q   # after completion: targeted edit, new version
 
 # Exit codes: 0 = success, 1 = error (deepresearch edit: 2 = declined)
-# Error JSON: {"error":{"message":"...","code":"..."}}
+# Error JSON: {"error":{"message":"...","code":"..."}} plus, when the API sends them,
+#   "hint", "retryable", "recovery" (e.g. {"monitor_id":"..."}), "field_errors", "instance"
 # Partial success: search/answer/deepresearch JSON may carry "warnings":[{"type":"...","message":"..."}]
 # (e.g. a dataset outside your plan was skipped); each message is written to be shown to the user
 
@@ -113,6 +120,16 @@ key that can spend at most $5 before the data plane returns `402 spend_cap_reach
 The secret is shown exactly once. Requested scopes/cap can never exceed
 the calling key's own (server-enforced). Full details: [references/account.md](references/account.md).
 
+Monitor is available on every plan until 1 January 2027, billed in credits; from then it needs a subscription plan.
+**Capped keys cannot create monitors.** `valyu monitor create`, `--deep-research`,
+`--extract-schema` and resuming a monitor with research or JSON output on need an
+API key **without** a spend cap (a capped one gets `403 monitoring_restricted`).
+Create monitors with your login key; a `--cap` sub-agent key can still list, read
+and pause them. If a retried `create` returns `409 monitor_exists`, the
+first call succeeded and its webhook secret was lost with that response: run
+`valyu monitor webhook rotate <recovery.monitor_id>` for a new one. See
+[references/monitor.md](references/monitor.md).
+
 ## Global flags
 
 | Flag | Description |
@@ -124,11 +141,11 @@ the calling key's own (server-enforced). Full details: [references/account.md](r
 
 Auth resolves: `--api-key` flag > `VALYU_API_KEY` env > stored config (`valyu login`).
 
-## Deliverables — generated files alongside the report
+## Deliverables - generated files alongside the report
 
 `deepresearch` can produce **CSV / XLSX / PPTX / DOCX / PDF files alongside the markdown report**. Use this when the user wants *both* a narrative and machine-parseable data.
 
-**Passing deliverables — two shapes:**
+**Passing deliverables - two shapes:**
 
 1. **String (natural language, lets the agent pick the file type)**
    ```bash
@@ -146,7 +163,7 @@ Auth resolves: `--api-key` flag > `VALYU_API_KEY` env > stored config (`valyu lo
    ```
    The array can mix objects and plain strings. Object `type` must be one of: `csv`, `xlsx`, `pptx`, `docx`, `pdf`.
 
-`--deliverable` is repeatable and merges with `--deliverables-file`. Base mode price covers 1 deliverable; each additional adds $0.10 (16 credits).
+`--deliverable` is repeatable and merges with `--deliverables-file`. Base mode price covers 1 deliverable; each additional adds 16 credits.
 
 **Common knowledge-work recipes:**
 
@@ -237,6 +254,7 @@ valyu deepresearch create \
 | Repeatable research from a saved template (e.g. company profile, IC memo) | `valyu workflows run <slug> --param key=value` |
 | Discover available research templates | `valyu workflows list` |
 | Many parallel deepresearch tasks with shared config | `valyu batch create ...` |
+| Watch new papers / trials / patents for a topic and get alerted | `valyu monitor create "..." --sources arxiv,pubmed` (key without a spend cap) |
 | Discover available proprietary data sources | `valyu sources list` |
 | Provision a budget-capped key for a sub-agent | `valyu account keys create --name agent --cap 5` |
 | Check credit balance / add credits | `valyu account balance` / `valyu account topup 25` |
@@ -260,11 +278,11 @@ valyu deepresearch create \
 
 | Mode | Time | Price | Use |
 |------|------|-------|-----|
-| `instant` | under 30 s | $0.05 (8 credits) | Quick answers with a compact cited report (no HITL; not available for batches) |
-| `fast` | ~5 min | $0.15625 (25 credits) | Quick lookups, structured extraction, high-volume batches |
-| `standard` | ~10-20 min | $0.625 (100 credits) | Most research tasks (default) |
-| `heavy` | ~60 min | $3.125 (500 credits) | Deep analysis, comparative reports, DD briefs |
-| `max` | up to ~2 hrs | $15.625 (2,500 credits) | Exhaustive research, maximum depth |
+| `instant` | under 30 s | 8 credits | Quick answers with a compact cited report (no HITL; not available for batches) |
+| `fast` | ~5 min | 25 credits | Quick lookups, structured extraction, high-volume batches |
+| `standard` | ~10-20 min | 100 credits | Most research tasks (default) |
+| `heavy` | ~60 min | 500 credits | Deep analysis, comparative reports, DD briefs |
+| `max` | up to ~2 hrs | 2,500 credits | Exhaustive research, maximum depth |
 
 ## Common mistakes
 
@@ -273,17 +291,20 @@ valyu deepresearch create \
 | 1 | Using `valyu research` | The command is `valyu deepresearch` |
 | 2 | Polling `status` in a tight loop | Use `valyu deepresearch watch <id>` (5s internal poll) |
 | 3 | `--structured` + `--output-format markdown` | Structured replaces markdown/PDF. Use **deliverables** for "report + structured data". Only `toon` can accompany a structured schema. |
-| 4 | Over-scoping with `--include-source` | Let the agent pick sources — it picks well. Only use `--include-source` when you *must* narrow to a specific dataset, never as a default. |
+| 4 | Over-scoping with `--include-source` | Let the agent pick sources - it picks well. Only use `--include-source` when you *must* narrow to a specific dataset, never as a default. |
 | 5 | Vague deliverable descriptions | Specify columns, units, filters explicitly (e.g. "NCT ID, sponsor (company), enrollment (integer, actual)") |
 | 6 | Not using `-q` in pipelines | `-q` suppresses spinners and forces JSON |
 | 7 | Expecting synchronous deep research | `create` returns immediately; use `--watch` or poll `status` |
 | 8 | Watching by ID that's already completed | `watch` returns instantly with the final result |
 | 9 | Re-running a whole task to fix one figure or section | `valyu deepresearch edit <id> "..."` changes only that part and keeps a restorable version history |
+| 10 | `valyu monitor create` without `--sources` | It watches, and bills daily for, every offered source. Pin `--sources`. Research stays off unless you pass `--deep-research`, which starts a paid task per match (or per run with `--digest`) |
+| 11 | Creating a monitor with a `--cap` key | Returns `403 monitoring_restricted`; use your login key or another key without a spend cap |
 
 ## When to load each reference
 
 - **Deep research / deliverables / HITL / structured output** → [references/deepresearch.md](references/deepresearch.md)
 - **Workflows (reusable research templates)** → [references/workflows.md](references/workflows.md)
+- **Monitors (standing queries, alerts, webhook verification, feedback)** → [references/monitor.md](references/monitor.md)
 - **Search (web / paper / finance / sec / bio / patent / economics / news)** → [references/search.md](references/search.md)
 - **Deprecated `answer` command (sunset 2026-12-17)** → [references/answer.md](references/answer.md)
 - **URL content extraction (`contents`)** → [references/contents.md](references/contents.md)
