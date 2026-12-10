@@ -9,8 +9,7 @@ valyu monitor create "in vivo CRISPR base editing" --sources arxiv,pubmed --webh
 ## Before you create one
 
 - **Plan:** Monitor is available on every plan until 1 January 2027, billed in credits; from then it needs a subscription plan. From 1 January 2027 every `monitor` command without a subscription plan, `create` and `resume` included, returns `403 subscription_required` with `recovery.upgrade_url`, and the organisation's existing monitors pause with `paused_reason: "subscription_required"`.
-- **Any key works, and a capped key is the recommended way to bound spend.** A key minted with `valyu account keys create --cap <usd>` can create monitors, turn `--deep-research` on and set `--extract-schema`. A monitor's spend (daily source charges, JSON output, research it starts) counts against the cap of the key that created it.
-- **Paused for credit:** when the creating key's cap or the organisation's balance cannot pay a charge, the monitor pauses itself instead of stopping silently. `paused_reason` says why (`spend_cap_reached`, `insufficient_credits`, or from 1 January 2027 `subscription_required`; `null` while active and when you paused it), `valyu monitor get` prints `Paused: spend cap reached`, `Paused: insufficient credits` or `Paused: by you`, the owner gets one email and a webhook gets one `monitor.paused` event. Raise the key's cap on the platform API keys page (https://platform.valyu.ai/user/account/apikeys) or `valyu account topup <usd>`, then `valyu monitor resume <id>`.
+- **Key without a spend cap:** creating a monitor, or turning research or JSON output on, needs an API key **without** a spend cap. A key minted with `valyu account keys create --cap <usd>` can list, read, pause and edit monitors, but `create`, `--deep-research`, setting `--extract-schema`, and resuming a monitor that has research or JSON output on return `403 monitoring_restricted`. Run `create` with your login key (`valyu login`).
 - **Cost:** an active monitor is billed every day for each source it watches. Omitting `--sources` (or `update --clear-sources`) watches **every** source on offer, so it costs the most. Pin the sources you need, and pause monitors you are not using.
 - **Two independent choices, both off by default.** `digest` decides when you hear about matches: off (`null`) delivers each match as it happens, on batches them into one delivery per run. `deep_research` decides whether a paid DeepResearch task runs: off (`null`), or on with one report per match (no digest) or one per digest run. `valyu monitor get` prints them as `Delivery:` and `DeepResearch:`.
 - **DeepResearch turns on only with `--deep-research`.** `--mode`, `--research-query` and `--research-settings` without it are rejected before any request, so they never start paid research by accident. Research is billed as a normal DeepResearch task.
@@ -24,7 +23,7 @@ valyu monitor create "in vivo CRISPR base editing" --sources arxiv,pubmed --webh
 | `valyu monitor list [-n 50] [--offset 0]` | List the organisation's monitors, newest first |
 | `valyu monitor get <id>` | Read one monitor |
 | `valyu monitor update <id> [options]` | Change only the flags you pass |
-| `valyu monitor pause <id>` / `resume <id>` | Stop or restart matching and daily billing. `resume` returns `402` when today's charge cannot be paid |
+| `valyu monitor pause <id>` / `resume <id>` | Stop or restart matching and daily billing |
 | `valyu monitor delete <id>` | Delete it (its alerts stay readable) |
 | `valyu monitor webhook test <id>` | Send one signed `monitor.test` event now |
 | `valyu monitor webhook rotate <id>` | New webhook secret; the old one stops working at once |
@@ -92,10 +91,6 @@ valyu monitor update "$ID" --no-deep-research -q
 # Back to each match as it happens
 valyu monitor update "$ID" --no-digest -q
 
-# Why is it paused? null means you paused it
-valyu monitor get "$ID" -q | jq '{active, paused_reason}'
-# {"active":false,"paused_reason":"spend_cap_reached"}
-
 # Teach the matcher
 valyu monitor feedback submit <alert-id> --no-match --feedback "Review article, not primary research" -q
 
@@ -125,14 +120,13 @@ Monitor errors are RFC 9457 problem details. With `--json` (or `-q`, or piped st
 }
 ```
 
-`instance` is the request's transaction id; quote it when you contact support. For the two `402` codes the CLI adds the command that fixes it to `hint`. In a terminal the same fields print as `Hint:`, `Existing monitor:`, `Upgrade:`, `Not members:`, `Field <name>:` and `Request ID:` lines.
+`instance` is the request's transaction id; quote it when you contact support. In a terminal the same fields print as `Hint:`, `Existing monitor:`, `Upgrade:`, `Not members:`, `Field <name>:` and `Request ID:` lines.
 
 | Code | Status | What to do |
 |---|---|---|
 | `invalid_request` | 400 | Fix the fields named in `field_errors` (dotted paths such as `digest.at` or `deep_research.settings`) |
 | `subscription_required` | 403 | From 1 January 2027 only: any monitor command without a subscription plan. Choose a plan at `recovery.upgrade_url`, then retry |
-| `spend_cap_reached` | 402 | `create` / `resume`: the key's spend cap cannot pay today's charge. Raise the key's cap on the platform API keys page, or use a key with room left |
-| `insufficient_credits` | 402 | `create` / `resume`: the organisation's balance cannot pay today's charge. `valyu account topup <usd>`, then retry |
+| `monitoring_restricted` | 403 | A key with a spend cap tried to create a monitor, turn research on or set `--extract-schema`. Use your login key or another key without a spend cap |
 | `monitor_not_found` / `alert_not_found` | 404 | Check the id with `valyu monitor list` / `alerts list` |
 | `monitor_exists` | 409 | A monitor with this query and settings exists: `valyu monitor update <recovery.monitor_id> ...`. On a retried `create` the first call succeeded and its webhook secret was lost with that response: run `valyu monitor webhook rotate <recovery.monitor_id>` for a new one |
 | `monitor_limit_reached` | 409 | Delete a monitor first |
@@ -149,7 +143,7 @@ Monitor webhooks follow [Standard Webhooks](https://www.standardwebhooks.com). E
 | `webhook-id` | Delivery id. Use it to drop duplicates |
 | `webhook-timestamp` | Unix seconds |
 | `webhook-signature` | `v1,<base64 HMAC-SHA256 of "<webhook-id>.<webhook-timestamp>.<raw body>">` |
-| `X-Valyu-Event` | `monitor.alert`, `monitor.digest`, `monitor.paused` or `monitor.test` |
+| `X-Valyu-Event` | `monitor.alert`, `monitor.digest` or `monitor.test` |
 
 The HMAC key is the `webhook_secret` (64 hex characters) **base64-decoded**, exactly as the Standard Webhooks libraries do, so you can pass the secret to them as it is (there is no `whsec_` prefix). Verify against the raw request body before parsing it, reject old timestamps, and return a `2xx` quickly.
 
@@ -187,9 +181,3 @@ export function verifyValyuWebhook(
 With a library instead: `new Webhook(secret).verify(rawBody, headers)` from the `standardwebhooks` package (npm or PyPI).
 
 `valyu monitor webhook rotate <id>` returns a new secret and invalidates the old one immediately, so update your receiver at the same time.
-
-When the system pauses a monitor because the creating key's spend cap or the organisation's balance cannot pay, the webhook gets one `monitor.paused` event per pause:
-
-```json
-{"type": "monitor.paused", "monitor_id": "8f3c2a10-5b1e-4c3a-9d2e-7a1b6c0d4e11", "paused_reason": "spend_cap_reached", "paused_at": "2026-12-10T00:05:00Z"}
-```

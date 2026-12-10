@@ -11,7 +11,7 @@
   - `--deep-research` (with `--mode`, `--research-query` and `--research-settings`) runs paid DeepResearch on each match, or once per digest run. It is off by default, and research options without it are rejected.
   - `--extract-schema '<json schema>'` reads each match into structured JSON, returned as the alert's `extracted`.
   - Webhooks are signed with Standard Webhooks headers; the agent skill reference shows how to verify them.
-- Monitors work with every API key. A monitor's spend counts against the spend cap of the key that created it, and `monitor get` / `list` show why a monitor is paused (spend cap reached, insufficient credits, or paused by you).
+- Creating a monitor, or turning research or JSON output on, needs an API key without a spend cap; a capped key gets `403 monitoring_restricted`. Create monitors with your login key.
 - Monitor is available on every plan until 1 January 2027, billed in credits. From then it needs a subscription plan.
 - Agent skill reference `skills/valyu-cli/references/monitor.md`: commands, JSON usage, errors and webhook verification.
 

@@ -25,8 +25,7 @@ See [monitor.md](monitor.md#errors) for the full table. The ones agents hit most
 
 | Code | Cause | Fix |
 |------|-------|-----|
-| `spend_cap_reached` (402) | `create` / `resume`: the key's spend cap cannot pay today's monitor charge | Raise the key's cap on the platform API keys page, or use a key with room left |
-| `insufficient_credits` (402) | `create` / `resume`: the organisation's balance cannot pay today's monitor charge | `valyu account topup <usd>`, then retry |
+| `monitoring_restricted` (403) | A key with a spend cap tried to create a monitor or turn research or JSON output on | Use your login key or another key without a spend cap |
 | `subscription_required` (403) | From 1 January 2027: any monitor command without a subscription plan | Choose a plan at `recovery.upgrade_url`, then retry |
 | `monitor_exists` | Same query and settings already monitored | Update `recovery.monitor_id` instead |
 | `email_recipient_not_member` | An `--email-recipients` address is not an org member | Invite or remove `recovery.not_members` |
