@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+
+### Added
+
+- `valyu deepresearch create --ultrasearch` turns on Ultrasearch for a task. Use `--ultrasearch-max-usd <usd>` to set a spend cap (more than 0; it needs `--ultrasearch`). Ultrasearch works in heavy and max modes only. The API refuses it for backtest tasks.
+
 ## 1.5.1
 
 ### Changed
