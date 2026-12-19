@@ -2,7 +2,7 @@
 
 Async multi-step research agent. Searches multiple sources, optionally executes code, generates a report with citations, and optionally produces structured deliverables (CSV / XLSX / PPTX / DOCX / PDF) alongside the report.
 
-`create` returns immediately with a task ID. The task runs in the background — poll `status`, block on `watch`, or set `--webhook-url`.
+`create` returns immediately with a task ID. The task runs in the background - poll `status`, block on `watch`, or set `--webhook-url`.
 
 The command is `valyu deepresearch` (not `valyu research`).
 
@@ -17,7 +17,12 @@ valyu deepresearch
 ├── update <id> <instruction>           # inject follow-up instruction mid-flight
 ├── cancel <id>                         # cancel a running / queued / paused task
 ├── delete <id>                         # remove a completed / failed / cancelled task
-└── share <id>                          # toggle public share link
+├── share <id>                          # toggle public share link
+├── edit <id> "<instruction>"           # targeted edit of a finished report or deliverable
+├── edit-status <id> <edit-id> [--wait] # result of one edit
+├── edits <id>                          # list a task's edits
+├── versions <id>                       # version history (status <id> --version N reads one)
+└── restore <id> <version>              # make an earlier version current again
 ```
 
 ## Quick start
@@ -46,13 +51,13 @@ valyu deepresearch create "Top 10 Series C AI infrastructure startups 2024" \
 
 | Mode | Time | Price | Best for |
 |------|------|-------|----------|
-| `instant` | under 30 s | $0.05 (8 credits) | Quick answers with a compact cited report. No HITL checkpoints; not available for batches |
-| `fast` | ~5 min | $0.15625 (25 credits) | Quick lookups, lists, structured extraction, high-volume batches |
-| `standard` | ~10-20 min | $0.625 (100 credits) | Most research tasks (default) |
-| `heavy` | ~60 min | $3.125 (500 credits) | Deep analysis, comparative reports |
-| `max` | up to ~2 hrs | $15.625 (2,500 credits) | Maximum depth, exhaustive research |
+| `instant` | under 30 s | 8 credits | Quick answers with a compact cited report. No HITL checkpoints; not available for batches |
+| `fast` | ~5 min | 25 credits | Quick lookups, lists, structured extraction, high-volume batches |
+| `standard` | ~10-20 min | 100 credits | Most research tasks (default) |
+| `heavy` | ~60 min | 500 credits | Deep analysis, comparative reports |
+| `max` | up to ~2 hrs | 2,500 credits | Maximum depth, exhaustive research |
 
-## Deliverables — structured files alongside the report
+## Deliverables - structured files alongside the report
 
 Deliverables are **additional files generated alongside the markdown/PDF report**: CSVs, Excel workbooks, PowerPoint decks, Word docs, PDFs. The agent extracts structured data from its research and populates them. You get both a narrative report *and* machine-parseable data in one run.
 
@@ -75,9 +80,9 @@ Deliverables are **additional files generated alongside the markdown/PDF report*
 | Regulatory filings summary | `"DOCX brief summarizing the five most recent SEC 10-K risk-factor sections"` |
 | Patent landscape | `"CSV of patents: patent number, assignee, filing date, title, abstract, forward citation count"` |
 
-### Passing deliverables — two forms
+### Passing deliverables - two forms
 
-**Form 1 — Natural language (`--deliverable`, repeatable):** agent picks the file type from your description.
+**Form 1 - Natural language (`--deliverable`, repeatable):** agent picks the file type from your description.
 
 ```bash
 valyu deepresearch create "GLP-1 receptor agonists approved since 2020" \
@@ -87,7 +92,7 @@ valyu deepresearch create "GLP-1 receptor agonists approved since 2020" \
   --watch
 ```
 
-**Form 2 — Structured JSON (`--deliverables-file`):** pin file type, columns, and (for pptx) slide count.
+**Form 2 - Structured JSON (`--deliverables-file`):** pin file type, columns, and (for pptx) slide count.
 
 ```json
 [
@@ -115,7 +120,7 @@ valyu deepresearch create "Top 20 Series A AI startups" \
   --watch
 ```
 
-Both forms combine — `--deliverable` strings and `--deliverables-file` entries merge into a single deliverables list (max 10 total).
+Both forms combine - `--deliverable` strings and `--deliverables-file` entries merge into a single deliverables list (max 10 total).
 
 ### Deliverable object fields
 
@@ -130,7 +135,7 @@ String-form deliverables accept up to 2000 chars. Per-request cap: 10 deliverabl
 
 ### Deliverable pricing
 
-Base mode price covers **1 deliverable**. Each additional deliverable adds **$0.10 (16 credits)**. Check `cost_breakdown.deliverables` on the completed task.
+Base mode price covers **1 deliverable**. Each additional deliverable adds **16 credits**. Check `cost_breakdown.deliverables` on the completed task.
 
 ### Deliverable result shape
 
@@ -158,7 +163,7 @@ URL=$(valyu deepresearch status <id> -q | jq -r '.deliverables[] | select(.type=
 curl -L "$URL" -o trials.csv
 ```
 
-The `url` is token-signed and tied to the task — no auth header needed.
+The `url` is token-signed and tied to the task - no auth header needed.
 
 ### Writing good deliverable descriptions
 
@@ -190,7 +195,7 @@ Less specific:
 "Excel of AI startups and their info"
 ```
 
-## create — full options
+## create - full options
 
 ```
 valyu deepresearch create <query> [options]
@@ -215,7 +220,7 @@ valyu deepresearch create <query> [options]
 | `--file-context <text>` | Optional guidance for a specific file (repeatable, pairs positionally with `--file`; max 10,000 chars each) |
 | `--previous-report <id>` | Previous `deepresearch_id` as context (repeatable, max 3) |
 
-File + file-context pairing is positional — the Nth `--file-context` attaches to the Nth `--file`:
+File + file-context pairing is positional - the Nth `--file-context` attaches to the Nth `--file`:
 
 ```bash
 valyu deepresearch create "Brief on these two documents" \
@@ -238,7 +243,7 @@ valyu deepresearch create "Brief on these two documents" \
 
 | Flag | Description |
 |------|-------------|
-All of these are **advanced** — the agent picks sources and scope well on its own, and hard constraints here usually shrink the usable result set and hurt quality. Only reach for them when you have a concrete reason.
+All of these are **advanced** - the agent picks sources and scope well on its own, and hard constraints here usually shrink the usable result set and hurt quality. Only reach for them when you have a concrete reason.
 
 | Flag | Description |
 |------|-------------|
@@ -254,14 +259,14 @@ All of these are **advanced** — the agent picks sources and scope well on its 
 
 | Flag | Description |
 |------|-------------|
-| `--code-execution` | Sandboxed Python execution for computations, parsing, analysis (+$0.10, 16 credits, per successful run) |
-| `--screenshots` | Visual screenshot capture of web pages, useful for dashboards/charts (+$0.05, 8 credits, per successful capture) |
-| `--browser-use` | Autonomous browser navigation - lets the agent click through interactive pages / multi-step flows (+$0.30, 48 credits, per successful session) |
+| `--code-execution` | Sandboxed Python execution for computations, parsing, analysis (+16 credits per successful run) |
+| `--screenshots` | Visual screenshot capture of web pages, useful for dashboards/charts (+8 credits per successful capture) |
+| `--browser-use` | Autonomous browser navigation - lets the agent click through interactive pages / multi-step flows (+48 credits per successful session) |
 | `--ultrasearch` | Deeper search with a spend cap. Heavy and max modes only. Default cap is $0.50. Charges appear as normal tool and dataset lines in the cost breakdown |
 | `--ultrasearch-max-usd <usd>` | Spend cap in USD for Ultrasearch. Must be greater than 0. Requires `--ultrasearch` |
 | `--mcp-config <path>` | JSON file describing up to 5 MCP servers to expose to the agent. File-based to keep auth tokens out of shell history |
 
-**MCP config file format** — each entry describes one MCP server:
+**MCP config file format** - each entry describes one MCP server:
 
 ```json
 [
@@ -303,7 +308,7 @@ Auth forms: `{"type": "none"}`, `{"type": "bearer", "token": "..."}`, or `{"type
 |------|-------------|
 | `--hitl <list>` | Comma-separated checkpoints: `planning-questions`, `plan-review`, `source-review`, `outline-review`. Not available in `instant` mode |
 
-When a HITL checkpoint fires, `status` becomes `awaiting_input` (or `paused` if timed out — still resumable). Use `valyu deepresearch watch` to respond interactively.
+When a HITL checkpoint fires, `status` becomes `awaiting_input` (or `paused` if timed out - still resumable). Use `valyu deepresearch watch` to respond interactively.
 
 ## status / watch response shapes
 
@@ -479,7 +484,7 @@ valyu deepresearch create "..." \
 # → returns webhook_secret for HMAC verification
 ```
 
-## Troubleshooting — keyed on error strings
+## Troubleshooting - keyed on error strings
 
 ### `"TOON output format requires a JSON schema. Include a schema object in output_formats."`
 `toon` cannot stand alone. Combine with `--structured`/`--structured-file`, or drop `toon` from `--output-format`.
@@ -506,14 +511,58 @@ There are no `running` / `queued` / `awaiting_input` tasks on the current API ke
 Check `status.error` for the reason. Common causes: query too ambiguous, all sources filtered out, sandbox crash during code execution. Retry with a narrower query and/or without `--code-execution`.
 
 ### Task status is `paused` (HITL)
-A checkpoint timed out. State is preserved — respond via the API (`POST /deepresearch/tasks/{id}/respond`) and the task resumes, or `valyu deepresearch cancel <id>`.
+A checkpoint timed out. State is preserved - respond via the API (`POST /deepresearch/tasks/{id}/respond`) and the task resumes, or `valyu deepresearch cancel <id>`.
+
+## Editing a finished report
+
+Make small, targeted edits to a finished DeepResearch report or deliverable with a plain-language instruction. Untouched text stays exactly as it was, citations stay consistent, and every edit creates a new version you can restore.
+
+Use it to refine a report you already have (fix a figure, tighten a section, change tone, add a cited point from the sources the task gathered) instead of running new research. Large rewrites are declined; start a new task for those.
+
+```bash
+valyu deepresearch edit <id> "Cut the executive summary to 3 bullets" --section "Executive Summary" -q
+```
+
+| Flag | Description |
+|------|-------------|
+| `--section <heading>` | Focus on the section with this heading |
+| `--text <passage>` | Focus on this exact passage (add `--prefix` / `--suffix` if it appears more than once) |
+| `--start-char <n>` / `--end-char <n>` | Focus on a character range of the report markdown (from `status`) |
+| `--strict` | Reject any change outside the focus (default: the focus only guides the edit) |
+| `--deliverable <id>` | Edit a deliverable file (`f_01`, from `deliverables[].id` in `status`) instead of the report |
+| `--base-version <n>` | Fail with `edit.revision_conflict` if the report has moved past version `n` |
+| `--citations <mode>` | `stable` (default) keeps existing citation numbers; `compact` renumbers by first appearance |
+| `--idempotency-key <key>` | Resending with the same key returns the same edit instead of starting another |
+| `--no-wait` | Return the `edit_id` immediately; follow up with `edit-status <id> <edit-id> --wait` |
+
+`edit` waits by default and prints (or, with `-q`, returns as JSON) the edit record:
+
+```json
+{
+  "edit_id": "ed_01j9x4k2m8n7p3q5r6s8t0v2w4",
+  "deepresearch_id": "a1b2c3d4-...",
+  "status": "applied",
+  "base_version": 1,
+  "version": 2,
+  "summary": "Condensed the Executive Summary to 3 bullets.",
+  "changes": [{ "line": 7, "removed": ["- Datadog grew revenue ..."], "added": ["- Revenue: Datadog $718M [14]"] }],
+  "unapplied": [],
+  "warnings": []
+}
+```
+
+- `status` is `applied`, `declined` or `failed`. A declined edit has `decline: {code, message, suggestion}`; codes: `edit.rewrite_requested` (too large: split it up or start a new task), `edit.out_of_evidence` (the task never gathered that fact: start a new task), `edit.contradictory`, `edit.unsafe_instruction`, `edit.not_applicable`, `edit.no_change` (already done, no new version).
+- Exit code: 0 applied or `edit.no_change`, 2 other declines, 1 failed or request error.
+- Only completed markdown reports can be edited (`editable: true` in `status`), one edit at a time per task, by the task owner.
+- `versions <id>` lists every version (`original`, `edit`, `restore`); `status <id> --version N` reads one; `restore <id> N` adds a new current version with that content. Nothing is ever deleted.
 
 ## Agent protocol
 
-- `create` returns immediately with `status: "running"` or `status: "queued"` — capture `deepresearch_id` and use it for every follow-up call.
-- Don't poll `status` in a tight loop — use `valyu deepresearch watch <id>` (internally paced at 5s). For async workflows, set `--webhook-url`.
+- `create` returns immediately with `status: "running"` or `status: "queued"` - capture `deepresearch_id` and use it for every follow-up call.
+- Don't poll `status` in a tight loop - use `valyu deepresearch watch <id>` (internally paced at 5s). For async workflows, set `--webhook-url`.
 - Deliverable `url` fields are token-signed; download with plain `curl -L` (no auth header).
 - `output` is a markdown string when `output_type: "markdown"` and a JSON object when `output_type: "json"`. Branch on `output_type`.
-- `progress.total_steps` is an estimate — can increase mid-task.
+- `progress.total_steps` is an estimate - can increase mid-task.
 - Costs are final on `completed`; `cost_breakdown` is only present on terminal states.
-- For high-volume workflows, use **batches** (`valyu batch --help`) — shared config, parallel execution, unified tracking.
+- To change a finished report, use `valyu deepresearch edit <id> "..."` rather than a new task; start a new task only when the edit is declined with `edit.out_of_evidence` or `edit.rewrite_requested`.
+- For high-volume workflows, use **batches** (`valyu batch --help`) - shared config, parallel execution, unified tracking.

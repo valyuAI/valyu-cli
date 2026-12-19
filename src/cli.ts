@@ -1,37 +1,49 @@
-import { Command } from '@commander-js/extra-typings';
+import { Command, type CommandUnknownOpts, Help, Option } from '@commander-js/extra-typings';
 import pc from 'picocolors';
+import { accountCommand } from './commands/account.js';
+import { answerCommand } from './commands/answer/index.js';
 import { loginCommand } from './commands/auth/login.js';
 import { logoutCommand } from './commands/auth/logout.js';
-import { searchCommand } from './commands/search/index.js';
-import { answerCommand } from './commands/answer/index.js';
+import { batchCommand } from './commands/batch/index.js';
 import { contentsCommand } from './commands/contents/index.js';
 import { deepresearchCommand } from './commands/deepresearch/index.js';
-import { workflowsCommand } from './commands/workflows/index.js';
-import { batchCommand } from './commands/batch/index.js';
-import { whoamiCommand } from './commands/whoami.js';
-import { accountCommand } from './commands/account.js';
 import { doctorCommand } from './commands/doctor.js';
+import { monitorCommand } from './commands/monitor/index.js';
 import { openCommand } from './commands/open.js';
-import { upgradeCommand } from './commands/upgrade.js';
+import { searchCommand } from './commands/search/index.js';
 import { sourcesCommand } from './commands/sources/index.js';
+import { upgradeCommand } from './commands/upgrade.js';
+import { whoamiCommand } from './commands/whoami.js';
+import { workflowsCommand } from './commands/workflows/index.js';
 import { printBanner } from './lib/logo.js';
 import { errorMessage, outputError } from './lib/output.js';
+import { isRootVersionRequest } from './lib/parsers.js';
 import { checkForUpdates } from './lib/update-check.js';
 import { PACKAGE_NAME, VERSION } from './lib/version.js';
 
+// The root version flag is handled before parsing instead of with Commander's
+// `.version()`, which would also claim `--version` after a subcommand and break
+// subcommand options of the same name (`deepresearch status <id> --version 2`).
+const VERSION_OPTION = new Option('-v, --version', 'Output the current version');
+
 const program = new Command()
   .name('valyu')
-  .description('The search CLI for knowledge workers — web, papers, filings, patents, financial data')
+  .description(
+    'The search CLI for knowledge workers - web, papers, filings, patents, financial data',
+  )
   .configureHelp({
     showGlobalOptions: true,
     styleTitle: (str) => pc.dim(str),
+    visibleOptions(cmd: CommandUnknownOpts) {
+      const options = Help.prototype.visibleOptions.call(this, cmd);
+      return cmd.parent ? options : [VERSION_OPTION, ...options];
+    },
   })
   .configureOutput({
     writeErr: (str) => {
       process.stderr.write(str.replace(/^error:/, () => pc.red('error:')));
     },
   })
-  .version(`${PACKAGE_NAME} v${VERSION}`, '-v, --version', 'Output the current version')
   .option('--api-key <key>', 'Valyu API key (overrides env/config)')
   .option('-p, --profile <name>', 'Profile to use (overrides VALYU_PROFILE)')
   .option('--json', 'Force JSON output')
@@ -55,9 +67,9 @@ ${pc.dim('Examples:')}
   ${pc.cyan('$ valyu search "agentic AI systems"')}
   ${pc.cyan('$ valyu search paper "transformer attention mechanisms" -n 15')}
 
-- Get an AI-powered answer
+- Get a quick cited answer (replaces the deprecated "valyu answer")
 
-  ${pc.cyan('$ valyu answer "What is the current state of CRISPR therapeutics?"')}
+  ${pc.cyan('$ valyu deepresearch create "What is the current state of CRISPR therapeutics?" --mode instant --watch')}
 
 - Extract content from a URL
 
@@ -98,12 +110,18 @@ ${pc.dim('Examples:')}
   .addCommand(deepresearchCommand)
   .addCommand(workflowsCommand)
   .addCommand(batchCommand)
+  .addCommand(monitorCommand)
   .addCommand(sourcesCommand)
   .addCommand(accountCommand)
   .addCommand(whoamiCommand)
   .addCommand(doctorCommand)
   .addCommand(openCommand)
   .addCommand(upgradeCommand);
+
+if (isRootVersionRequest(process.argv.slice(2))) {
+  console.log(`${PACKAGE_NAME} v${VERSION}`);
+  process.exit(0);
+}
 
 program
   .parseAsync()
