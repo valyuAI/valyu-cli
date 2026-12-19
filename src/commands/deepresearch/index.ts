@@ -172,7 +172,7 @@ const createCmd = new Command('create')
   .option('--ultrasearch', 'Enable Ultrasearch, deeper search with a cost cap (heavy and max modes only)')
   .option(
     '--ultrasearch-max-usd <usd>',
-    'Spend cap in USD for Ultrasearch (requires --ultrasearch; default 0.50)',
+    'Spend cap in USD for Ultrasearch (requires --ultrasearch; default 2 in heavy, 5 in max)',
   )
   // MCP (Model Context Protocol) servers for extra tools during research
   .option(
